@@ -52,7 +52,8 @@
       "source-map-js@<1.2.2": "^1.2.2",
       "browserslist@<4.28.7": "^4.28.7",
       "@babel/core@<7.29.6": "^7.29.6",
-      "baseline-browser-mapping@<2.11.0": "^2.11.0"
+      "baseline-browser-mapping@<2.11.0": "^2.11.0",
+      "ws@>=8.0.0 <8.23.0": "^8.23.0"
     }
   }
 }

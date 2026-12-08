@@ -13,6 +13,7 @@ overrides:
   browserslist@<4.28.7: ^4.28.7
   '@babel/core@<7.29.6': ^7.29.6
   baseline-browser-mapping@<2.11.0: ^2.11.0
+  ws@>=8.0.0 <8.23.0: ^8.23.0
 
 importers:
 
@@ -2866,8 +2867,8 @@ packages:
     resolution: {integrity: sha512-pMi7wCz3uZVxRvRSphyaIYoN7rm9bV0usifTib7u01kKU+hOo+/hFwhajYnpOCHyr0Xp3/2ulc4F+Jm2a3YIfg==}
     engines: {node: '>=12'}
 
-  ws@8.22.1:
-    resolution: {integrity: sha512-oyL6OPYme/CmiFvNuGzeoxCJ4nOrZE2O1FwM9MWM1AsGri6nLXB2pg+lNA8aLeXMSav0J6eIVS1j6vUPzUtK9g==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -3083,7 +3084,7 @@ snapshots:
       google-auth-library: 10.9.1
       p-retry: 4.6.2
       protobufjs: 7.6.6
-      ws: 8.22.1
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -5877,7 +5878,7 @@ snapshots:
 
   worker-f@0.1.21: {}
 
-  ws@8.22.1: {}
+  ws@8.23.1: {}
 
   yallist@3.1.1: {}
 
