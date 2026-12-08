@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { drive_v3 } from '@googleapis/drive';
 import { DEFAULT_TEMPLATE } from '@/lib/template';
 import { normalizeReportData } from '@/lib/reportData';
@@ -6,7 +6,9 @@ import { collectOriginalFiles, mimeFor } from '@/lib/archiveFiles';
 import { archiveRootFolder, describeDriveError, driveMode, driveSafeName, resetArchiveFolderCache } from '@/lib/drive';
 
 const ENV_KEYS = ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'GOOGLE_OAUTH_REFRESH_TOKEN', 'GOOGLE_SERVICE_ACCOUNT_KEY', 'GOOGLE_DRIVE_FOLDER_ID', 'GOOGLE_DRIVE_FOLDER_NAME'];
-afterEach(() => { for (const k of ENV_KEYS) delete process.env[k]; resetArchiveFolderCache(); });
+// Never read a real key saved on this machine by Admin → "Reconnect Google Drive".
+beforeEach(() => { process.env.DRIVE_TOKEN_FILE = '/nonexistent/deptdocs-test/token.json'; });
+afterEach(() => { for (const k of ENV_KEYS) delete process.env[k]; delete process.env.DRIVE_TOKEN_FILE; resetArchiveFolderCache(); });
 
 describe('which Drive setup is used', () => {
     it('is off until something is configured', () => {
@@ -95,7 +97,7 @@ describe('names and errors', () => {
         expect(driveSafeName('')).toBe('Untitled');
     });
     it('explains common failures in plain words', () => {
-        expect(describeDriveError(new Error('invalid_grant'))).toMatch(/refresh token/);
+        expect(describeDriveError(new Error('invalid_grant'))).toMatch(/Reconnect Google Drive/);
         expect(describeDriveError(new Error('invalid_client'))).toMatch(/client ID or secret/);
         expect(describeDriveError(new Error('The user does not have sufficient storage quota'))).toMatch(/full/);
         expect(describeDriveError(new Error('something else'))).toBe('something else');

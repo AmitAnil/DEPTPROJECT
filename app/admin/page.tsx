@@ -10,6 +10,7 @@ import {
 
 import LivePreview from '@/components/LivePreview';
 import UserManagement from '@/components/admin/UserManagement';
+import DriveConnection from '@/components/admin/DriveConnection';
 import type { ReportStatus } from '@/lib/reportData';
 import { logActivity } from '@/lib/logger';
 import { kickEmailDispatch } from '@/lib/notifyClient';
@@ -275,6 +276,8 @@ export default function AdminDashboard() {
             </header>
 
             <main className="max-w-7xl mx-auto pt-8 px-6 pb-20">
+                <DriveConnection />
+
                 {/* Dashboard Stats */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                     <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex items-center space-x-4">

@@ -15,6 +15,8 @@ export interface CalendarEvent {
     report_id: string | null;
     nfa_ref: string | null;
     nfa_name: string | null;
+    /** Who scheduled it; they (and admins) may cancel it. */
+    created_by: string | null;
     organizer: { full_name: string | null; email: string | null } | null;
     report: { status: string } | null;
 }
@@ -89,7 +91,7 @@ export function prefillEventReport(template: ReportTemplate, e: { title: string;
     return data;
 }
 
-const EVENT_COLUMNS = 'id, title, event_date, start_time, end_time, organizer_id, organizer_email, organizer_name, report_id, nfa_ref, nfa_name, '
+const EVENT_COLUMNS = 'id, title, event_date, start_time, end_time, organizer_id, organizer_email, organizer_name, report_id, nfa_ref, nfa_name, created_by, '
     + 'organizer:profiles!events_organizer_id_fkey(full_name, email), report:reports!events_report_id_fkey(status)';
 
 type Joined<T> = T | T[] | null;

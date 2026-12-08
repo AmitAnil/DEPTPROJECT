@@ -19,7 +19,7 @@ interface Props {
 const input = 'w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-[#3168d8] bg-white';
 const label = 'text-xs font-bold text-gray-600';
 
-/** Admin form: schedules an event, creates the organizer's draft report, uploads the NFA and emails the organizer. */
+/** Schedules an event (admins and faculty), creates the organizer's draft report, uploads the NFA and emails the organizer. */
 export default function ScheduleEventForm({ supabase, date: initialDate, onScheduled, onCancel }: Props) {
     const [date, setDate] = useState(initialDate);
     const [start, setStart] = useState('');
@@ -79,15 +79,10 @@ export default function ScheduleEventForm({ supabase, date: initialDate, onSched
                     // Without a report yet (organizer not signed up), the file waits in the event's folder.
                     const folder = created.report_id ?? created.event_id;
                     const file = await processAttachment({ supabase, folder }, nfa, field, false);
-                    const withNfa = { ...data, [field]: [file] };
-                    if (created.report_id) {
-                        const { error: reportError } = await supabase.from('reports').update({ data: withNfa }).eq('id', created.report_id);
-                        if (reportError) throw reportError;
-                    }
-                    const { error: eventError } = await supabase.from('events')
-                        .update({ nfa_ref: file.source, nfa_name: nfa.name, ...(created.report_id ? {} : { report_data: withNfa }) })
-                        .eq('id', created.event_id);
-                    if (eventError) throw eventError;
+                    const { error: attachError } = await supabase.rpc('attach_event_nfa', {
+                        p_event: created.event_id, p_field: field, p_file: file, p_name: nfa.name,
+                    });
+                    if (attachError) throw attachError;
                 } catch (uploadError) {
                     console.error('NFA upload failed:', uploadError);
                     message += ` But the NFA could not be uploaded (${describeUploadError(uploadError)}). The organizer can add it in the report.`;

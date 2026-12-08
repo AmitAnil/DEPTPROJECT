@@ -207,13 +207,19 @@ export default function DashboardPage() {
                             </div>
                         </div>
 
-                        {/* Faculty: the department's archive of approved reports (from Google Drive) */}
-                        {userId && !isAdmin && <ReportArchive />}
+                        {/* Faculty: the department's event calendar (they can schedule events too)
+                            and the archive of approved reports (from Google Drive) */}
+                        {userId && !isAdmin && (
+                            <div className="space-y-8">
+                                <EventCalendar userId={userId} isAdmin={false} />
+                                <ReportArchive />
+                            </div>
+                        )}
 
                         {/* Admins: event calendar + checklist */}
                         {userId && isAdmin && (
                             <div className="grid grid-cols-1 xl:grid-cols-5 gap-8 items-start">
-                                {/* Left: department events (admins schedule them here) */}
+                                {/* Left: department events */}
                                 <div className="xl:col-span-3">
                                     <EventCalendar userId={userId} isAdmin={isAdmin} />
                                 </div>

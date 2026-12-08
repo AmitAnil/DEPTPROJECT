@@ -33,13 +33,18 @@ const styles = StyleSheet.create({
     signatureImage: { height: 40, objectFit: 'contain', marginTop: 2 },
     speakerPhoto: { width: 150, height: 150, objectFit: 'cover', marginVertical: 10, alignSelf: 'center', border: '1px solid #ccc' },
     activityPhoto: { width: '100%', maxHeight: 400, objectFit: 'contain', marginBottom: 5, border: '1px solid #ccc' },
-    attachmentPhoto: { width: '100%', marginBottom: 15, border: '1px solid #ccc' },
+    // An image that cannot fit on one page crashes the PDF engine ("unsupported number"),
+    // so tall scans and phone screenshots are scaled down to fit a page, keeping their shape.
+    attachmentPhoto: { width: '100%', maxHeight: 560, objectFit: 'contain', marginBottom: 15, border: '1px solid #ccc' },
 
     caption: { fontSize: 11, fontWeight: 'bold', textAlign: 'center', marginBottom: 20 },
     centeredTitle: { fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 15 },
     bodyText: { fontSize: 12, textAlign: 'justify', marginBottom: 10, lineHeight: 1.4 },
 
-    footer: { position: 'absolute', bottom: '15mm', fontSize: 10, textAlign: 'center', left: 0, right: 0 },
+    // Page numbers are placed from the top of the A4 page (297mm), about 15mm above its bottom edge.
+    // A footer placed with `bottom` was never printed and made the PDF engine crash on reports
+    // of about 10+ pages ("unsupported number: -1.44e+22").
+    footer: { position: 'absolute', top: '277mm', left: 0, right: 0, fontSize: 10, textAlign: 'center' },
 });
 
 const filled = (v: string | null | undefined): v is string => !!v && v.trim() !== '' && v !== '—';

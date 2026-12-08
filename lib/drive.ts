@@ -1,11 +1,13 @@
 // SERVER ONLY: Google Drive access for archiving approved reports.
 import { Readable } from 'node:stream';
 import { auth as googleAuth, drive as googleDrive, type drive_v3 } from '@googleapis/drive';
+import { readSavedDriveToken } from './driveToken';
 
 /**
  * Two ways to reach Drive:
  * - "account": a normal Google account (e.g. a Gmail address) that allowed DeptDocs once;
- *   needs GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET and GOOGLE_OAUTH_REFRESH_TOKEN.
+ *   needs GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET, plus a refresh token: the one saved
+ *   by Admin → "Reconnect Google Drive" (lib/driveToken.ts), or else GOOGLE_OAUTH_REFRESH_TOKEN.
  *   Files go to that account's My Drive, in a folder DeptDocs creates.
  * - "service": a service account uploading into a Shared Drive folder;
  *   needs GOOGLE_SERVICE_ACCOUNT_KEY and GOOGLE_DRIVE_FOLDER_ID.
@@ -14,8 +16,24 @@ export type DriveMode = 'account' | 'service';
 
 const env = (k: string) => process.env[k]?.trim() || '';
 
+/** True when an admin can connect a Google account from the app (OAuth client is set up). */
+export const driveOAuthConfigured = () => !!(env('GOOGLE_OAUTH_CLIENT_ID') && env('GOOGLE_OAUTH_CLIENT_SECRET'));
+
+/** The refresh token in use: the one saved from the admin page wins over the .env value. */
+export function driveRefreshToken(): { token: string; source: 'saved' | 'env' } | null {
+    const saved = readSavedDriveToken();
+    if (saved) return { token: saved.refreshToken, source: 'saved' };
+    const fromEnv = env('GOOGLE_OAUTH_REFRESH_TOKEN');
+    return fromEnv ? { token: fromEnv, source: 'env' } : null;
+}
+
+/** OAuth client for the "account" mode; redirectUri only matters when connecting. */
+export function driveOAuthClient(redirectUri?: string) {
+    return new googleAuth.OAuth2(env('GOOGLE_OAUTH_CLIENT_ID'), env('GOOGLE_OAUTH_CLIENT_SECRET'), redirectUri);
+}
+
 export function driveMode(): DriveMode | null {
-    if (env('GOOGLE_OAUTH_CLIENT_ID') && env('GOOGLE_OAUTH_CLIENT_SECRET') && env('GOOGLE_OAUTH_REFRESH_TOKEN')) return 'account';
+    if (driveOAuthConfigured() && driveRefreshToken()) return 'account';
     if (env('GOOGLE_SERVICE_ACCOUNT_KEY') && env('GOOGLE_DRIVE_FOLDER_ID')) return 'service';
     return null;
 }
@@ -24,16 +42,16 @@ export function driveMode(): DriveMode | null {
 export const archiveFolderName = () => env('GOOGLE_DRIVE_FOLDER_NAME') || 'DeptDocs Approved Reports';
 
 // Only files and folders created by DeptDocs are visible to it; nothing else in the Drive.
-const SCOPES = ['https://www.googleapis.com/auth/drive.file'];
+export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 const FOLDER = 'application/vnd.google-apps.folder';
 
 export function createDriveClient(mode: DriveMode): drive_v3.Drive {
     if (mode === 'account') {
-        const client = new googleAuth.OAuth2(env('GOOGLE_OAUTH_CLIENT_ID'), env('GOOGLE_OAUTH_CLIENT_SECRET'));
-        client.setCredentials({ refresh_token: env('GOOGLE_OAUTH_REFRESH_TOKEN') });
+        const client = driveOAuthClient();
+        client.setCredentials({ refresh_token: driveRefreshToken()?.token });
         return googleDrive({ version: 'v3', auth: client });
     }
-    const auth = new googleAuth.GoogleAuth({ credentials: JSON.parse(env('GOOGLE_SERVICE_ACCOUNT_KEY')), scopes: SCOPES });
+    const auth = new googleAuth.GoogleAuth({ credentials: JSON.parse(env('GOOGLE_SERVICE_ACCOUNT_KEY')), scopes: DRIVE_SCOPES });
     return googleDrive({ version: 'v3', auth });
 }
 
@@ -100,7 +118,7 @@ export async function uploadToDrive(drive: drive_v3.Drive, parent: string, name:
 export function describeDriveError(error: unknown): string {
     const msg = error instanceof Error ? error.message : String(error);
     if (/invalid_grant/i.test(msg)) {
-        return 'Google Drive access has expired or was removed. Create a new refresh token (see the Drive setup steps) and put it in GOOGLE_OAUTH_REFRESH_TOKEN.';
+        return 'Google Drive access has expired or was removed. On the Admin page, press "Reconnect Google Drive" and allow access again.';
     }
     if (/invalid_client|unauthorized_client/i.test(msg)) {
         return 'The Google OAuth client ID or secret is wrong. Check GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET.';

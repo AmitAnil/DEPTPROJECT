@@ -17,8 +17,9 @@ const STATUS_BADGE: Record<string, { text: string; className: string }> = {
 };
 
 /**
- * Month calendar of department events. Clicking a day shows its events; admins can schedule
- * a new event there (title, time, organizer, NFA) or cancel one.
+ * Month calendar of department events. Clicking a day shows its events; anyone signed in can
+ * schedule a new event there (title, time, organizer, NFA). Admins can cancel any event, others
+ * the events they scheduled.
  */
 export default function EventCalendar({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
     const [supabase] = useState(createClient);
@@ -60,7 +61,7 @@ export default function EventCalendar({ userId, isAdmin }: { userId: string; isA
     const openDay = (iso: string) => {
         setSelected(iso);
         setNotice(null);
-        setShowForm(isAdmin && !(byDate.get(iso)?.length));
+        setShowForm(!(byDate.get(iso)?.length));
     };
     const closeDay = () => { setSelected(null); setShowForm(false); };
 
@@ -96,7 +97,7 @@ export default function EventCalendar({ userId, isAdmin }: { userId: string; isA
                     <div className="w-10 h-10 rounded-full bg-blue-50 text-[#3168d8] flex items-center justify-center"><CalendarDays size={20} /></div>
                     <div>
                         <h2 id="calendar-heading" className="text-lg font-extrabold text-[#112a53]">Event calendar</h2>
-                        <p className="text-sm text-gray-500">{isAdmin ? 'Click a date to schedule an event.' : 'Click a date to see its events.'}</p>
+                        <p className="text-sm text-gray-500">Click a date to see its events or schedule one.</p>
                     </div>
                 </div>
                 <div className="flex items-center gap-1">
@@ -165,6 +166,7 @@ export default function EventCalendar({ userId, isAdmin }: { userId: string; isA
                                         ? { text: 'Organizer not signed up yet', className: 'bg-gray-100 text-gray-600' }
                                         : e.report ? STATUS_BADGE[e.report.status] : null;
                                     const isOrganizer = e.organizer_id === userId;
+                                    const canCancel = isAdmin || e.created_by === userId;
                                     return (
                                         <li key={e.id} className="rounded-2xl border border-gray-100 p-4 space-y-2">
                                             <div className="flex items-start justify-between gap-2">
@@ -185,7 +187,7 @@ export default function EventCalendar({ userId, isAdmin }: { userId: string; isA
                                                         <FileText size={12} /> View NFA
                                                     </button>
                                                 )}
-                                                {isAdmin && (
+                                                {canCancel && (
                                                     <button onClick={() => void cancelEvent(e)} disabled={busyId === e.id}
                                                         className="px-3 py-1.5 rounded-lg border border-red-200 text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-1 disabled:opacity-50">
                                                         {busyId === e.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Cancel event
@@ -198,7 +200,7 @@ export default function EventCalendar({ userId, isAdmin }: { userId: string; isA
                             </ul>
                         )}
 
-                        {isAdmin && (showForm ? (
+                        {(showForm ? (
                             <div className={dayEvents.length > 0 ? 'pt-4 border-t border-gray-100' : ''}>
                                 <ScheduleEventForm key={selected} supabase={supabase} date={selected}
                                     onCancel={dayEvents.length > 0 ? () => setShowForm(false) : closeDay}

@@ -42,3 +42,6 @@ next-env.d.ts
 
 # keep the template
 !.env.example
+
+# Google Drive key saved by Admin -> "Reconnect Google Drive" (private)
+/.deptdocs/

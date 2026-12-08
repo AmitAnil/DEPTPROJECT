@@ -306,12 +306,8 @@ reset role;
 select set_config('request.jwt.claim.sub', '', false);
 update public.profiles set is_active = true where id = '00000000-0000-0000-0000-00000000000a';
 
--- Faculty can see the calendar but not add to it.
+-- Faculty cannot write events directly (scheduling goes through schedule_event: see 2026-12-08).
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b0');
-do $$ begin
-    perform public.schedule_event('Sneaky', '2026-12-10', '10:00', '12:00', '00000000-0000-0000-0000-0000000000b0', null, '{}', '2026-11-26');
-    raise exception 'SHOULD_FAIL';
-exception when others then if sqlerrm = 'SHOULD_FAIL' then raise exception 'faculty could schedule an event'; end if; end $$;
 do $$ begin
     insert into public.events (title, event_date, organizer_id) values ('Direct', '2026-12-10', '00000000-0000-0000-0000-0000000000b0');
     raise exception 'SHOULD_FAIL';
@@ -321,7 +317,7 @@ do $$ begin
     raise exception 'SHOULD_FAIL';
 exception when others then if sqlerrm = 'SHOULD_FAIL' then raise exception 'faculty could trigger reminders'; end if; end $$;
 reset role;
-select pg_temp.check(true, 'faculty cannot schedule events, insert them directly, or trigger reminders');
+select pg_temp.check(true, 'faculty cannot insert events directly or trigger reminders');
 
 -- An admin schedules an event for Alice: event + draft report owned by Alice + email to Alice.
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
@@ -485,3 +481,93 @@ select * from public.schedule_event('Open signup', '2026-12-23', null, null, nul
 reset role;
 select pg_temp.check(not exists (select 1 from public.signup_allowlist), 'an open sign-up stays open');
 insert into public.signup_allowlist select * from saved_allowlist;
+
+-- ---- 2026-12-08: faculty schedule events too
+-- Bob (faculty) schedules an event and makes Carol the organizer.
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b0');
+select * from public.schedule_event('Faculty Seminar', '2026-12-28', '10:00', '11:00', '00000000-0000-0000-0000-0000000000c0',
+    null, '{"activityTitle":"Faculty Seminar"}', '2026-12-08');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+create temp table seminar as select id, report_id from public.events where title = 'Faculty Seminar';
+grant select on seminar to authenticated;
+select pg_temp.check((select e.created_by::text || '/' || r.owner_id::text || '/' || r.status::text
+                      from public.events e join public.reports r on r.id = e.report_id where e.title = 'Faculty Seminar')
+                     = '00000000-0000-0000-0000-0000000000b0/00000000-0000-0000-0000-0000000000c0/draft',
+    'faculty can schedule an event; the organizer gets the draft report');
+select pg_temp.check((select count(*) from public.notifications where user_id = '00000000-0000-0000-0000-0000000000c0'
+                      and title = 'Event scheduled: "Faculty Seminar"' and message like 'Bob made you the organizer%') = 1,
+    'the organizer is emailed and told who scheduled it');
+
+-- Faculty may assign an allowed email address, but may not open sign-up to others.
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b0');
+select * from public.schedule_event('New colleague', '2026-12-29', null, null, null, null, '{}', '2026-12-08', 'newbie@christuniversity.in');
+do $$ begin
+    perform public.schedule_event('Outsider', '2026-12-29', null, null, null, null, '{}', '2026-12-08', 'friend@gmail.com');
+    raise exception 'SHOULD_FAIL';
+exception when others then if sqlerrm = 'SHOULD_FAIL' then raise exception 'faculty could let a new address sign up'; end if; end $$;
+reset role;
+select pg_temp.check(exists (select 1 from public.events where title = 'New colleague' and organizer_email = 'newbie@christuniversity.in'),
+    'faculty can assign an email address that may sign up');
+select pg_temp.check(not exists (select 1 from public.signup_allowlist where entry in ('newbie@christuniversity.in', 'friend@gmail.com'))
+                     and not exists (select 1 from public.events where title = 'Outsider'),
+    'faculty cannot add addresses to the sign-up list');
+
+-- The person who scheduled it can add the NFA and cancel it; other faculty and the organizer cannot.
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b0');
+select pg_temp.check(public.storage_can_write_report_file((select report_id::text from seminar) || '/approvalFiles/nfa.pdf'),
+    'the person who scheduled it can upload the NFA');
+select public.attach_event_nfa((select id from seminar), 'approvalFiles',
+    jsonb_build_object('name', 'nfa.pdf', 'source', 'sb://reports/' || (select report_id from seminar) || '/approvalFiles/nfa.pdf'), 'nfa.pdf');
+do $$ begin
+    perform public.attach_event_nfa((select id from seminar), 'approvalFiles',
+        '{"source":"sb://reports/11111111-1111-1111-1111-111111111111/attendanceFiles/list.pdf"}', 'x.pdf');
+    raise exception 'SHOULD_FAIL';
+exception when others then if sqlerrm = 'SHOULD_FAIL' then raise exception 'an NFA from another report''s folder was accepted'; end if; end $$;
+reset role;
+select pg_temp.check((select (r.data->'approvalFiles'->0->>'name') = 'nfa.pdf' and e.nfa_name = 'nfa.pdf'
+                      from public.events e join public.reports r on r.id = e.report_id where e.title = 'Faculty Seminar'),
+    'the NFA is attached to the event and its report');
+
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d0');
+select pg_temp.check(not public.storage_can_write_report_file((select report_id::text from seminar) || '/approvalFiles/x.pdf'),
+    'other faculty cannot upload into it');
+do $$ begin
+    perform public.attach_event_nfa((select id from seminar), 'approvalFiles', '{}', 'x.pdf');
+    raise exception 'SHOULD_FAIL';
+exception when others then if sqlerrm = 'SHOULD_FAIL' then raise exception 'other faculty could attach an NFA'; end if; end $$;
+do $$ begin
+    perform public.cancel_event((select id from seminar));
+    raise exception 'SHOULD_FAIL';
+exception when others then if sqlerrm = 'SHOULD_FAIL' then raise exception 'other faculty could cancel the event'; end if; end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c0');
+do $$ begin
+    perform public.cancel_event((select id from seminar));
+    raise exception 'SHOULD_FAIL';
+exception when others then if sqlerrm = 'SHOULD_FAIL' then raise exception 'the organizer could cancel the event'; end if; end $$;
+reset role;
+select pg_temp.check(exists (select 1 from public.events where title = 'Faculty Seminar'), 'only the person who scheduled it (or an admin) can cancel it');
+
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b0');
+select public.cancel_event((select id from seminar));
+select public.cancel_event((select id from public.events where title = 'New colleague'));
+reset role;
+select pg_temp.check(not exists (select 1 from public.events where title in ('Faculty Seminar', 'New colleague'))
+                     and not exists (select 1 from public.reports where id = (select report_id from seminar)),
+    'the person who scheduled it can cancel it');
+select pg_temp.check((select count(*) from public.notifications where user_id = '00000000-0000-0000-0000-0000000000c0'
+                      and title = 'Event cancelled: "Faculty Seminar"') = 1, 'the organizer is told it was cancelled');
+
+-- A deactivated account cannot schedule.
+select set_config('request.jwt.claim.sub', '', false);
+update public.profiles set is_active = false where id = '00000000-0000-0000-0000-0000000000d0';
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d0');
+do $$ begin
+    perform public.schedule_event('Ghost', '2026-12-30', null, null, '00000000-0000-0000-0000-0000000000b0', null, '{}', '2026-12-08');
+    raise exception 'SHOULD_FAIL';
+exception when others then if sqlerrm = 'SHOULD_FAIL' then raise exception 'a deactivated account could schedule'; end if; end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+update public.profiles set is_active = true where id = '00000000-0000-0000-0000-0000000000d0';
+select pg_temp.check(true, 'deactivated accounts cannot schedule events');
